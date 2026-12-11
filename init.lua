@@ -483,6 +483,7 @@ do
 	---@type table<string, vim.lsp.Config>
 	local servers = {
 		clangd = {},
+		sqlls = {},
 		-- gopls = {},
 		pyright = {},
 		rust_analyzer = {},
@@ -542,22 +543,39 @@ do
 		gh("WhoIsSethDaniel/mason-tool-installer.nvim"),
 	})
 
-	-- Automatically install LSPs and related tools to stdpath for Neovim
+	-- Mason auto-installs prebuilt LSP/tool binaries into stdpath('data').
+	-- On NixOS those prebuilt binaries typically don't run (they expect a
+	-- mainstream distro's library layout), and the same tools are provided
+	-- by configuration.nix and already on PATH, where the vim.lsp.enable()
+	-- loop below finds them. So Mason's auto-install is skipped on NixOS;
+	-- the plugins themselves stay installed so :Mason remains available.
+	-- Detection uses the /etc/NIXOS marker file every NixOS system ships;
+	-- set NVIM_MASON=on or NVIM_MASON=off in the environment to override.
+	local on_nixos = vim.fn.filereadable("/etc/NIXOS") == 1
+	local use_mason = not on_nixos
+	if vim.env.NVIM_MASON == "on" then
+		use_mason = true
+	elseif vim.env.NVIM_MASON == "off" then
+		use_mason = false
+	end
+
 	require("mason").setup({})
 
-	-- Ensure the servers and tools above are installed
-	--
-	-- To check the current status of installed tools and/or manually install
-	-- other tools, you can run
-	--    :Mason
-	--
-	-- You can press `g?` for help in this menu.
-	local ensure_installed = vim.tbl_keys(servers or {})
-	vim.list_extend(ensure_installed, {
-		-- You can add other tools here that you want Mason to install
-	})
+	if use_mason then
+		-- Ensure the servers and tools above are installed
+		--
+		-- To check the current status of installed tools and/or manually install
+		-- other tools, you can run
+		--    :Mason
+		--
+		-- You can press `g?` for help in this menu.
+		local ensure_installed = vim.tbl_keys(servers or {})
+		vim.list_extend(ensure_installed, {
+			-- You can add other tools here that you want Mason to install
+		})
 
-	require("mason-tool-installer").setup({ ensure_installed = ensure_installed })
+		require("mason-tool-installer").setup({ ensure_installed = ensure_installed })
+	end
 
 	for name, server in pairs(servers) do
 		vim.lsp.config(name, server)
